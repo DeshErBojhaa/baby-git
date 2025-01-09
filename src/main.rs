@@ -81,6 +81,17 @@ fn main() -> Result<()> {
             let hash = commit_tree(parent, message, tree_sha);
             println!("{hash}");
         }
+        "clone" => {
+            use git2::Repository;
+            let url = &args[2];
+            let target_dir = &args[3];
+            
+            if fs::metadata(target_dir).is_err() {
+                // Create the directory if it doesn't exist
+                fs::create_dir(target_dir).unwrap();
+            }
+            Repository::clone(url, target_dir).unwrap();
+        }
         _ => {
             println!("unknown command: {}", args[1]);
         }
