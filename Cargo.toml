@@ -13,3 +13,4 @@ thiserror = "2.0.8" # error handling
 git2 = "0.19.0"     # Add the appropriate version of the git crate
 walkdir = "2.5.0"
 sha1 = "0.10.6"
+hex = "0.4.3"

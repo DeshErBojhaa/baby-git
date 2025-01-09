@@ -20,12 +20,9 @@
                 }
             },
             "args": [
-                "ls-tree",
-                "--name-only",
-                //"ed16dc236a4cb5d40a240b3cbfc2385fd1babaff"
-                "d8868b58e265c84c0bf3f4b4389d2a7e847be8c5"
+                "write-tree"
             ],
-            "cwd": "/tmp/test_dir"
+            "cwd": "/Users/tamjidahmed/codecraft/rust/test_dir"
         },
         {
             "type": "lldb",
