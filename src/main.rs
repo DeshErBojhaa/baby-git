@@ -1,6 +1,6 @@
 use anyhow::Result;
 use flate2::Compression;
-use std::env;
+use std::{env, io};
 use std::fs::DirEntry;
 use std::os::unix::fs::MetadataExt;
 use std::{fs, io::Read, io::Cursor};
@@ -46,6 +46,40 @@ fn main() -> Result<()> {
             let hash  = write_tree(".");
             let hash = hex::encode(hash);
             print!("{hash}");
+        }
+        "commit-tree" => {
+            let mut tree_sha = String::new();
+            let mut message = String::new();
+            let mut parent = String::new();
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "-m" => {
+                        if i + 1 < args.len() {
+                            message = args[i + 1].clone();
+                            i += 2;
+                        } else {
+                            println!("Error: -m flag requires a message");
+                            std::process::exit(1);
+                        }
+                    }
+                    "-p" => {
+                        if i + 1 < args.len() {
+                            parent = args[i + 1].clone();
+                            i += 2;
+                        } else {
+                            println!("Error: -p flag requires a commit hash");
+                            std::process::exit(1);
+                        }
+                    }
+                    arg => {
+                        tree_sha = arg.to_string();
+                        i += 1;
+                    }
+                }
+            }
+            let hash = commit_tree(parent, message, tree_sha);
+            println!("{hash}");
         }
         _ => {
             println!("unknown command: {}", args[1]);
@@ -128,14 +162,14 @@ fn write_tree(path: &str) -> [u8; 20] {
                 true => meta.mode(),
                 false => 0o120_000,
             };
-            (mode, hash_blob_from_path(e.path().to_str().unwrap()))
+            (mode, hash_git_object(e.path().to_str().unwrap(), "blob"))
         };
         contents.extend(format!("{mode:o} {name}\0").as_bytes());
         contents.extend(hash);
     }
 
     let header = format!("tree {}\0", contents.len());
-    let sha = sha_bytes(&[header.as_bytes(), &contents].concat());
+    let sha = sha_bytes(&contents, "tree");
     let hex_string: String = hex::encode(sha);
     let mut blob = header.as_bytes().to_vec();
     blob.extend(contents);
@@ -151,17 +185,57 @@ fn write_tree(path: &str) -> [u8; 20] {
     sha
 }
 
-fn hash_blob_from_path(path: &str) -> [u8; 20] {
+fn hash_git_object(path: &str, typ: &str) -> [u8; 20] {
     let mut object = std::fs::File::open(path).unwrap();
     let mut buf = Vec::new();
-    let size = object.read_to_end(&mut buf).unwrap();
-    let header = format!("blob {size}\0");
-
-    sha_bytes(&[header.as_bytes(), &buf].concat())
+    let _ = object.read_to_end(&mut buf).unwrap();
+    sha_bytes(&buf, typ)
 }
 
-fn sha_bytes(data: &[u8]) -> [u8; 20] {
+fn sha_bytes(data: &[u8], typ: &str) -> [u8; 20] {
+    let size = data.len();
+    let header = format!("{typ} {size}\0");
     let mut hasher = Sha1::new();
+    let data = &[header.as_bytes(), data].concat();
     hasher.update(data);
     hasher.finalize().as_slice().try_into().unwrap()
+}
+
+pub fn commit_tree(
+    commit_sha: String,
+    commit_message: String,
+    tree_sha: String,
+) -> String {
+    use std::time::SystemTime;
+    use chrono::{Local, Offset};
+
+    let author = "Tamjid Ahmed <mail.to.tamjid@gmail.com>";
+    let now = SystemTime::now();
+    let now = now
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let offset = Local::now().offset().fix();
+    let offset_str = format!("{:+03}00", offset.local_minus_utc() / 3600);
+    let commit_data = format!(
+        "tree {}\nparent {}\nauthor {} {} {}\ncommitter {} {} {}\n\n{}\n",
+        tree_sha, commit_sha, author, now, offset_str, author, now, offset_str, commit_message
+    );
+    let commit_data = commit_data.as_bytes();
+    let sha = sha_bytes(commit_data, "commit");
+    let sha = hex::encode(sha);
+
+    let header = format!("commit {}\0", &commit_data.len());
+    let mut blob = header.as_bytes().to_vec();
+    blob.extend(commit_data);
+    let mut zlib_encoder = flate2::read::ZlibEncoder::new(&blob[..], flate2::Compression::none());
+    let mut compressed_buf = Vec::new();
+    zlib_encoder.read_to_end(&mut compressed_buf).unwrap();
+    let dir = format!(".git/objects/{}", &sha[..2]);
+    fs::create_dir_all(&dir).unwrap();
+
+    let file = format!("{}/{}", dir, &sha[2..]);
+    fs::write(file, compressed_buf).unwrap();
+
+    sha
 }

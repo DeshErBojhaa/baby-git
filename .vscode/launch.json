@@ -20,7 +20,12 @@
                 }
             },
             "args": [
-                "write-tree"
+                "commit-tree",
+                "5b825dc642cb6eb9a060e54bf8d69288fbee4904",
+                "-p",
+                "3b18e512dba79e4c8300dd08aeb37f8e728b8dad",
+                "-m",
+                "dummy message"
             ],
             "cwd": "/Users/tamjidahmed/codecraft/rust/test_dir"
         },
